@@ -2,28 +2,34 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>M&amp;MStore</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f4f6fb;--card:#fff;--ink:#17213f;--brand:#2438a6}
+:root{--ink:#111;--line:#e4e4e4}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,sans-serif;line-height:1.7}
+body{margin:0;background:#fff;color:var(--ink);font-family:Cairo,Tahoma,sans-serif;line-height:1.7}
 main{max-width:900px;margin:auto;padding:16px}
-h1{direction:ltr;text-align:right;color:var(--brand);font-size:2.6rem;margin:0}
-button,.btn{font:inherit;font-weight:700;border:2px solid var(--brand);border-radius:8px;padding:6px 14px;background:#fff;color:var(--brand);cursor:pointer;text-decoration:none;text-align:center}
-.main,button[aria-pressed=true]{background:var(--brand);color:#fff}button:disabled{opacity:.4}
-nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px}
-article{background:var(--card);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}
-article img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
-h3{margin:0;font-size:1rem}
-input,select{font:inherit;width:100%;padding:6px;border:1px solid #99a;border-radius:6px;background:#fff;color:var(--ink)}
-dialog{border:0;border-radius:12px;width:min(92vw,400px);background:var(--bg)}
-.in{color:#168a45}.out,.err{color:#c22}
+h1{direction:ltr;text-align:center;background:#111;color:#fff;font-size:clamp(2rem,11vw,3.6rem);font-weight:900;margin:-16px -16px 0;padding:30px 10px}
+#shop>p{text-align:center;color:#555}
+button,.btn{font:inherit;font-weight:700;border:1px solid var(--ink);border-radius:0;padding:8px 14px;background:#fff;color:var(--ink);cursor:pointer;text-decoration:none;text-align:center}
+.main,button[aria-pressed=true]{background:#111;color:#fff}button:disabled{opacity:.35}
+nav{display:flex;gap:6px;justify-content:center;border-bottom:1px solid var(--line);padding-bottom:14px;margin:14px 0}
+nav button{border-color:transparent;border-radius:99px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:18px 12px}
+article{display:flex;flex-direction:column;gap:6px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+article img{width:100%;aspect-ratio:4/5;object-fit:cover;background:#f3f3f3}
+h3{margin:0;font-size:1.05rem}
+input,select{font:inherit;width:100%;padding:7px;border:1px solid #bbb;border-radius:0;background:#fff;color:var(--ink)}
+dialog{border:2px solid #111;width:min(92vw,400px);background:#fff;color:var(--ink)}
+.in{color:#111}.out,.err{color:#b00020}
+summary{border:1px solid #bbb;padding:7px;cursor:pointer}
+details .clr{display:flex;align-items:center;gap:8px;padding:6px;border:1px solid var(--line);border-top:0;cursor:pointer}
+.clr input{width:auto}
+.dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid #999;margin-inline-end:6px;vertical-align:middle}
 </style></head><body><main>
 <h1>M&amp;MStore</h1>
 <section id="shop">
 <p>أحذية وملابس للرجالي والحريمي والأطفال</p>
 <nav></nav><div class="grid" id="list">جاري التحميل...</div>
-
 </section>
 <section id="admin" hidden>
 <p><a href="#">رجوع للمحل</a></p>
@@ -57,14 +63,17 @@ firebase.initializeApp({apiKey:"AIzaSyAn1cmgERIdK-Y5H82vPIcxxTKaod7JUo4",authDom
 const PHONE="201029117767",$=id=>document.getElementById(id),auth=firebase.auth(),col=firebase.firestore().collection("products");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const split=v=>String(v||"").split(/[\/,،]+/).map(x=>x.trim()).filter(Boolean);
+const sizesOf=v=>String(v||"").split(/[\s\/,،.\-_|+]+/).filter(Boolean);
+const HEX={"اسود":"#000","ابيض":"#fff","احمر":"#d62828","ازرق":"#1e5bd6","كحلي":"#14213d","لبني":"#8ecae6","سماوي":"#8ecae6","اخضر":"#2a9d4b","زيتي":"#556b2f","زيتوني":"#556b2f","اصفر":"#ffd60a","برتقالي":"#f77f00","بني":"#7b4b2a","هافان":"#a0662f","جملي":"#c19a6b","بيج":"#e8d8b9","رمادي":"#8d8d8d","رصاصي":"#8d8d8d","فضي":"#c0c0c0","ذهبي":"#c9a227","بينك":"#ff8fab","وردي":"#ff8fab","روز":"#ff8fab","موف":"#9d7cbf","بنفسجي":"#6a3d9a","نبيتي":"#722f37","كشمير":"#c48b8b","اوف وايت":"#f5f1e6","مينت":"#98d8c8","تركواز":"#1ab5b0","مستردة":"#d4a017"};
+const hex=n=>HEX[n.replace(/[أإآ]/g,"ا")];
+const dot=n=>hex(n)?`<i class="dot" style="background:${hex(n)}"></i>`:"";
 const fields=["cat","name","price","sale","qty","sizes","colors"];
 let items=[],cat="الكل",editing=null,order;
 function draw(){
   document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.textContent===cat));
   $("list").innerHTML=items.filter(o=>cat==="الكل"||o.cat===cat).map(o=>{
     const p=+o.sale||+o.price,ok=+o.qty>0;
-    const pick=(l,v)=>`<label>${l}<select><option value="">اختار</option>${split(v).map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>`;
-    return `<article>${o.img?`<img src="${esc(o.img)}" alt="${esc(o.name)}">`:""}<b class="${ok?"in":"out"}">${ok?"متوفر":"خلصان"}</b><h3>${esc(o.name)}</h3>${pick("المقاس",o.sizes)}${pick("اللون",o.colors)}<b>${+o.sale?`عرض 🔥 <s>${+o.price}</s> `:""}${p} جنيه</b><button class="main" data-buy="${o.id}"${ok?"":" disabled"}>اطلب على واتساب</button><span class="err"></span></article>`;
+    return `<article>${o.img?`<img src="${esc(o.img)}" alt="${esc(o.name)}">`:""}<b class="${ok?"in":"out"}">${ok?"متوفر":"خلصان"}</b><h3>${esc(o.name)}</h3>${sizesOf(o.sizes).length?`<label>المقاس<select><option value="">اختار المقاس</option>${sizesOf(o.sizes).map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>`:""}${split(o.colors).length?`<details><summary>اختار اللون</summary>${split(o.colors).map(x=>`<label class="clr"><input type="radio" name="c-${o.id}" value="${esc(x)}">${dot(x)}${esc(x)}</label>`).join("")}</details>`:""}<b>${+o.sale?`عرض 🔥 <s>${+o.price}</s> `:""}${p} جنيه</b><button class="main" data-buy="${o.id}"${ok?"":" disabled"}>اطلب على واتساب</button><span class="err"></span></article>`;
   }).join("")||"مفيش منتجات هنا دلوقتي.";
   $("mine").innerHTML=items.map(o=>`<article><h3>${esc(o.name)}</h3><span>${esc(o.cat)} | الكمية: ${+o.qty}</span><button data-edit="${o.id}">تعديل</button><button data-del="${o.id}">مسح</button></article>`).join("");
 }
@@ -79,11 +88,12 @@ function link(){
 $("list").onclick=e=>{
   const b=e.target.closest("[data-buy]");if(!b)return;
   const o=items.find(i=>i.id===b.dataset.buy),card=b.parentElement,err=card.querySelector(".err");
-  const [s,c]=card.querySelectorAll("select");
-  if((split(o.sizes).length&&!s.value)||(split(o.colors).length&&!c.value)){err.textContent="اختار المقاس واللون الأول";return}
-  err.textContent="";order={name:o.name,size:s.value||"-",color:c.value||"-",price:+o.sale||+o.price};link();$("dlg").showModal();
+  const s=card.querySelector("select"),c=card.querySelector("input:checked");
+  if((s&&!s.value)||(split(o.colors).length&&!c)){err.textContent="اختار المقاس واللون الأول";return}
+  err.textContent="";order={name:o.name,size:s?s.value:"-",color:c?c.value:"-",price:+o.sale||+o.price};link();$("dlg").showModal();
 };
 ["cn","cp","ca"].forEach(i=>$(i).oninput=link);
+$("list").onchange=e=>{if(e.target.type!=="radio")return;const d=e.target.closest("details");d.querySelector("summary").innerHTML=dot(e.target.value)+esc(e.target.value);d.open=false};
 $("send").onclick=e=>{if(!link()){e.preventDefault();$("derr").textContent="اكتب الاسم ورقم التواصل والعنوان"}};
 $("x").onclick=()=>$("dlg").close();
 const route=()=>{const a=location.hash==="#admin";$("admin").hidden=!a;$("shop").hidden=a};
