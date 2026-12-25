@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M&amp;MStore</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#17213f;--brand:#2438a6}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,sans-serif;line-height:1.7}
+main{max-width:900px;margin:auto;padding:16px}
+h1{direction:ltr;text-align:right;color:var(--brand);font-size:2.6rem;margin:0}
+button,.btn{font:inherit;font-weight:700;border:2px solid var(--brand);border-radius:8px;padding:6px 14px;background:#fff;color:var(--brand);cursor:pointer;text-decoration:none;text-align:center}
+.main,button[aria-pressed=true]{background:var(--brand);color:#fff}button:disabled{opacity:.4}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px}
+article{background:var(--card);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}
+article img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+h3{margin:0;font-size:1rem}
+input,select{font:inherit;width:100%;padding:6px;border:1px solid #99a;border-radius:6px;background:#fff;color:var(--ink)}
+dialog{border:0;border-radius:12px;width:min(92vw,400px);background:var(--bg)}
+.in{color:#168a45}.out,.err{color:#c22}
+</style></head><body><main>
+<h1>M&amp;MStore</h1>
+<section id="shop">
+<p>أحذية وملابس للرجالي والحريمي والأطفال</p>
+<nav></nav><div class="grid" id="list">جاري التحميل...</div>
+<p><a href="#admin">دخول صاحب المحل</a></p>
+</section>
+<section id="admin" hidden>
+<p><a href="#">رجوع للمحل</a></p>
+<div id="login"><label>الإيميل<input id="em" type="email"></label><label>كلمة السر<input id="pw" type="password"></label><p><button class="main" id="in">دخول</button></p></div>
+<div id="panel" hidden>
+<h2 id="ftitle">منتج جديد</h2>
+<label>القسم<select id="cat"><option>رجالي</option><option>حريمي</option><option>أطفال</option></select></label>
+<label>اسم المنتج<input id="name"></label>
+<label>السعر<input id="price" type="number" min="0"></label>
+<label>سعر العرض (سيبه فاضي لو مفيش)<input id="sale" type="number" min="0"></label>
+<label>الكمية<input id="qty" type="number" min="0"></label>
+<label>المقاسات (مثال: M/L/XL)<input id="sizes"></label>
+<label>الألوان (مثال: أسود/أبيض)<input id="colors"></label>
+<label>الصورة<input id="photo" type="file" accept="image/*"></label>
+<p><button class="main" id="save">حفظ المنتج</button> <button id="reset">تفريغ</button> <button id="out">خروج</button></p>
+<div class="grid" id="mine"></div>
+</div>
+<p class="err" id="msg" role="alert"></p>
+</section>
+<dialog id="dlg">
+<label>اسم العميل<input id="cn"></label><label>رقم التواصل<input id="cp" type="tel"></label><label>عنوان الاستلام<input id="ca"></label>
+<p class="err" id="derr"></p>
+<a class="btn main" id="send" target="_blank" rel="noopener">إرسال الطلب على واتساب</a> <button id="x">إلغاء</button>
+</dialog>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyAn1cmgERIdK-Y5H82vPIcxxTKaod7JUo4",authDomain:"mmstore-f2867.firebaseapp.com",projectId:"mmstore-f2867",appId:"1:385904102234:web:161be651e487d446ea0163"});
+const PHONE="201029117767",$=id=>document.getElementById(id),auth=firebase.auth(),col=firebase.firestore().collection("products");
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const split=v=>String(v||"").split(/[\/,،]+/).map(x=>x.trim()).filter(Boolean);
+const fields=["cat","name","price","sale","qty","sizes","colors"];
+let items=[],cat="الكل",editing=null,order;
+function draw(){
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.textContent===cat));
+  $("list").innerHTML=items.filter(o=>cat==="الكل"||o.cat===cat).map(o=>{
+    const p=+o.sale||+o.price,ok=+o.qty>0;
+    const pick=(l,v)=>`<label>${l}<select><option value="">اختار</option>${split(v).map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>`;
+    return `<article>${o.img?`<img src="${esc(o.img)}" alt="${esc(o.name)}">`:""}<b class="${ok?"in":"out"}">${ok?"متوفر":"خلصان"}</b><h3>${esc(o.name)}</h3>${pick("المقاس",o.sizes)}${pick("اللون",o.colors)}<b>${+o.sale?`عرض 🔥 <s>${+o.price}</s> `:""}${p} جنيه</b><button class="main" data-buy="${o.id}"${ok?"":" disabled"}>اطلب على واتساب</button><span class="err"></span></article>`;
+  }).join("")||"مفيش منتجات هنا دلوقتي.";
+  $("mine").innerHTML=items.map(o=>`<article><h3>${esc(o.name)}</h3><span>${esc(o.cat)} | الكمية: ${+o.qty}</span><button data-edit="${o.id}">تعديل</button><button data-del="${o.id}">مسح</button></article>`).join("");
+}
+["الكل","رجالي","حريمي","أطفال"].forEach(c=>{const b=document.createElement("button");b.textContent=c;b.onclick=()=>{cat=c;draw()};document.querySelector("nav").append(b)});
+col.onSnapshot(s=>{items=s.docs.map(d=>({...d.data(),id:d.id}));draw()},()=>{$("list").textContent="تعذر تحميل المنتجات، حدّث الصفحة."});
+function link(){
+  const [n,t,a]=["cn","cp","ca"].map(i=>$(i).value.trim());
+  if(!n||!t||!a){$("send").removeAttribute("href");return false}
+  $("send").href=`https://wa.me/${PHONE}?text=`+encodeURIComponent(["🧾 *أمر شراء - M&MStore*","----------------",`اسم المنتج: ${order.name}`,`المقاس: ${order.size}`,`اللون: ${order.color}`,`السعر: ${order.price} جنيه`,"----------------",`اسم العميل: ${n}`,`رقم التواصل: ${t}`,`عنوان الاستلام: ${a}`].join("\n"));
+  $("derr").textContent="";return true;
+}
+$("list").onclick=e=>{
+  const b=e.target.closest("[data-buy]");if(!b)return;
+  const o=items.find(i=>i.id===b.dataset.buy),card=b.parentElement,err=card.querySelector(".err");
+  const [s,c]=card.querySelectorAll("select");
+  if((split(o.sizes).length&&!s.value)||(split(o.colors).length&&!c.value)){err.textContent="اختار المقاس واللون الأول";return}
+  err.textContent="";order={name:o.name,size:s.value||"-",color:c.value||"-",price:+o.sale||+o.price};link();$("dlg").showModal();
+};
+["cn","cp","ca"].forEach(i=>$(i).oninput=link);
+$("send").onclick=e=>{if(!link()){e.preventDefault();$("derr").textContent="اكتب الاسم ورقم التواصل والعنوان"}};
+$("x").onclick=()=>$("dlg").close();
+const route=()=>{const a=location.hash==="#admin";$("admin").hidden=!a;$("shop").hidden=a};
+onhashchange=route;route();
+auth.onAuthStateChanged(u=>{$("login").hidden=!!u;$("panel").hidden=!u});
+$("in").onclick=()=>auth.signInWithEmailAndPassword($("em").value.trim(),$("pw").value).then(()=>$("msg").textContent="").catch(()=>$("msg").textContent="الإيميل أو كلمة السر غلط، أو النت فاصل");
+$("out").onclick=()=>auth.signOut();
+function reset(){editing=null;fields.slice(1).forEach(f=>$(f).value="");$("photo").value="";$("ftitle").textContent="منتج جديد"}
+$("reset").onclick=reset;
+async function shrink(file){
+  const bmp=await createImageBitmap(file),k=Math.min(1,700/Math.max(bmp.width,bmp.height));
+  const c=document.createElement("canvas");c.width=bmp.width*k;c.height=bmp.height*k;
+  c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.7);
+}
+$("save").onclick=async()=>{
+  const d=Object.fromEntries(fields.map(f=>[f,$(f).value.trim()]));
+  if(!d.name||!d.price||d.qty===""){$("msg").textContent="اكتب الاسم والسعر والكمية";return}
+  $("save").disabled=true;$("msg").textContent="جاري الحفظ...";
+  try{
+    if($("photo").files[0])d.img=await shrink($("photo").files[0]);
+    await (editing?col.doc(editing).update(d):col.add(d));
+    reset();$("msg").textContent="اتحفظ ✅";
+  }catch(e){$("msg").textContent="الحفظ فشل: "+(e.code||e.message)}
+  $("save").disabled=false;
+};
+$("mine").onclick=e=>{
+  const {edit,del}=e.target.dataset;
+  if(del&&confirm("تمسح المنتج؟"))col.doc(del).delete().catch(()=>$("msg").textContent="المسح فشل");
+  if(edit){const o=items.find(i=>i.id===edit);editing=edit;fields.forEach(f=>$(f).value=o[f]??"");$("ftitle").textContent="تعديل: "+o.name;$("ftitle").scrollIntoView()}
+};
+</script></body></html>
