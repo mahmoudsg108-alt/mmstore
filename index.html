@@ -66,6 +66,8 @@ article{border:1px solid var(--line)}em{background:#d9732f}footer{border-top:1px
 <label>الكمية<input id="qty" type="number" min="0"></label>
 <label>المقاسات (مثال: M/L/XL)<input id="sizes"></label>
 <label>الألوان (مثال: أسود/أبيض)<input id="colors"></label>
+<label><input type="checkbox" id="per" style="width:auto"> رصيد لكل مقاس ولون (اختياري)</label>
+<label id="allbox" hidden>نفس العدد للكل<input id="all" type="number" min="0" placeholder="مثلا 3"></label>
 <div id="grid"></div>
 <label>الصور (لحد 4)<input id="photo" type="file" accept="image/*" multiple></label>
 <p><button class="main" id="save">حفظ المنتج</button> <button id="reset">تفريغ</button> <button id="out">خروج</button></p>
@@ -265,17 +267,19 @@ function watchPriv(u){
   if(stopPriv)stopPriv();stopPriv=null;priv={};
   if(u)stopPriv=privCol.onSnapshot(q=>{priv=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));draw()},()=>{});
 }
-function reset(){editing=null;$("cost").value=$("supplier").value="";fields.slice(1).forEach(f=>$(f).value="");$("photo").value="";$("grid").innerHTML="";$("qty").readOnly=false;$("ftitle").textContent="منتج جديد"}
+function reset(){editing=null;$("per").checked=false;$("all").value="";$("allbox").hidden=true;$("cost").value=$("supplier").value="";fields.slice(1).forEach(f=>$(f).value="");$("photo").value="";$("grid").innerHTML="";$("qty").readOnly=false;$("ftitle").textContent="منتج جديد"}
 $("reset").onclick=reset;
 function grid(saved){
   const S=sizesOf($("sizes").value),C=colorsOf($("colors").value),old={...saved};
   $("grid").querySelectorAll("input").forEach(i=>{if(!saved&&i.value!=="")old[i.dataset.k]=i.value});
-  const rows=S.length||C.length?(S.length?S:["-"]).flatMap(a=>(C.length?C:["-"]).map(b=>[a,b])):[];
+  const rows=$("per").checked&&(S.length||C.length)?(S.length?S:["-"]).flatMap(a=>(C.length?C:["-"]).map(b=>[a,b])):[];
   $("grid").innerHTML=rows.length?"<b>الرصيد لكل مقاس ولون</b>"+rows.map(([a,b])=>`<label>${esc(a)} - ${esc(b)}<input type="number" min="0" data-k="${esc(a+"|"+b)}" value="${esc(old[a+"|"+b]??"")}"></label>`).join(""):"";
-  $("qty").readOnly=!!rows.length;if(rows.length)sum();
+  $("qty").readOnly=!!rows.length;$("allbox").hidden=!rows.length;if(rows.length)sum();
 }
 function sum(){$("qty").value=[...$("grid").querySelectorAll("input")].reduce((t,i)=>t+(+i.value||0),0)}
 $("grid").oninput=sum;
+$("per").onchange=()=>grid();
+$("all").oninput=()=>{$("grid").querySelectorAll("input").forEach(i=>i.value=$("all").value);sum()};
 $("sizes").onchange=$("colors").onchange=()=>grid();
 async function shrink(file){
   const bmp=await createImageBitmap(file),k=Math.min(1,700/Math.max(bmp.width,bmp.height));
@@ -303,6 +307,6 @@ $("save").onclick=async()=>{
 $("mine").onclick=e=>{
   const {edit,del}=e.target.dataset;
   if(del&&confirm("تمسح المنتج؟"))col.doc(del).delete().then(()=>privCol.doc(del).delete()).catch(()=>$("msg").textContent="المسح فشل");
-  if(edit){const o=items.find(i=>i.id===edit);editing=edit;fields.forEach(f=>$(f).value=o[f]??"");grid(o.stock);$("cost").value=priv[edit]?.cost||"";$("supplier").value=priv[edit]?.supplier||"";$("ftitle").textContent="تعديل: "+o.name;$("ftitle").scrollIntoView()}
+  if(edit){const o=items.find(i=>i.id===edit);editing=edit;fields.forEach(f=>$(f).value=o[f]??"");$("per").checked=!!o.stock;$("all").value="";grid(o.stock);$("cost").value=priv[edit]?.cost||"";$("supplier").value=priv[edit]?.supplier||"";$("ftitle").textContent="تعديل: "+o.name;$("ftitle").scrollIntoView()}
 };
 </script></body></html>
