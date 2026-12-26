@@ -132,7 +132,7 @@ const orders=firebase.firestore().collection("orders");
 $("send").onclick=e=>{
   if(!link()){e.preventDefault();$("derr").textContent="اكتب الاسم ورقم التواصل والعنوان";return}
   const [name,phone,address]=["cn","cp","ca"].map(i=>$(i).value.trim());
-  orders.add({name,phone,address,total:total(),items:bag.map(i=>`${i.name} | ${i.size} | ${i.color} | ${i.price} جنيه`),at:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>{});
+  orders.add({name,phone,address,total:total(),items:bag.map(i=>`${i.name} | ${i.size} | ${i.color} | ${i.price} جنيه | #${i.id}`),at:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>{});
   setTimeout(()=>{bag=[];cart();$("dlg").close()},800);
 };
 let stop,ac;
@@ -145,10 +145,51 @@ function watch(u){
   stop=orders.orderBy("at","desc").limit(50).onSnapshot(q=>{
     if(!first&&q.docChanges().some(c=>c.type==="added"))beep();
     first=false;
-    $("orders").innerHTML=q.docs.map(d=>{const o=d.data();return `<article><b>${esc(o.name)} | ${esc(o.total)} جنيه</b><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><span>${esc(o.address)}</span>${(o.items||[]).map(i=>`<span>• ${esc(i)}</span>`).join("")}<small>${o.at?o.at.toDate().toLocaleString("ar-EG"):""}</small><button data-done="${d.id}">تم ومسح</button></article>`}).join("")||"مفيش أوردرات لسه.";
+    $("orders").innerHTML=q.docs.map(d=>{const o=d.data();return `<article><b>${esc(o.name)} | ${esc(o.total)} جنيه</b><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><span>${esc(o.address)}</span>${(o.items||[]).map(i=>`<span>• ${esc(i.split(" | #")[0])}</span>`).join("")}<small>${o.at?o.at.toDate().toLocaleString("ar-EG"):""}</small>${o.sold?"<b>✅ تم البيع وخصم المخزون</b>":`<button class="main" data-sell="${d.id}">تأكيد البيع</button>`}<button class="main" data-bill="${d.id}">🧾 فاتورة للعميل</button><button data-done="${d.id}">مسح الأوردر</button></article>`}).join("")||"مفيش أوردرات لسه.";
   },()=>$("orders").textContent="تعذر تحميل الأوردرات، راجع قواعد الأمان.");
 }
-$("orders").onclick=e=>{const id=e.target.dataset.done;if(id&&confirm("تمسح الأوردر؟"))orders.doc(id).delete()};
+async function bill(id){
+  const o=(await orders.doc(id).get()).data();
+  const ship=prompt("مصاريف الشحن (0 لو مفيش)","0");if(ship===null)return;
+  const en=v=>String(v).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g,"");
+  const fee=+en(ship)||0;let tel=en(o.phone);if(tel.startsWith("0"))tel="2"+tel;
+  const text=["🧾 *فاتورة مبيعات - M&MStore*",`رقم الفاتورة: ${id.slice(0,6).toUpperCase()}`,`التاريخ: ${new Date().toLocaleDateString("ar-EG")}`,"----------------",`العميل: ${o.name}`,`العنوان: ${o.address}`,"----------------",...o.items.map((i,k)=>`${k+1}) ${i}`),"----------------",`المنتجات: ${o.total} جنيه`,`الشحن: ${fee} جنيه`,`*الإجمالي: ${+o.total+fee} جنيه*`,"شكراً لتعاملك معنا 🌟"].join("\n");
+  const c=document.createElement("canvas"),x=c.getContext("2d"),n=o.items.length,NAVY="#1f3a5f";c.width=900;c.height=850+n*90;
+  const box=(y,h,col)=>{x.fillStyle=col;x.fillRect(40,y,820,h)};
+  const t=(v,px,y,size=28,align="right",col="#222",b="",max=780)=>{x.font=`${b} ${size}px Tahoma`;x.textAlign=align;x.fillStyle=col;x.direction="rtl";x.fillText(v,px,y,max)};
+  x.fillStyle="#fff";x.fillRect(0,0,900,c.height);
+  const logo=document.querySelector(".hero");await logo.decode();
+  const k=logo.naturalWidth/1424;x.drawImage(logo,420*k,165*k,590*k,370*k,280,20,340,213);
+  box(250,70,NAVY);t("فاتورة مبيعات",450,297,36,"center","#fff","bold");
+  t(`رقم: ${id.slice(0,6).toUpperCase()}`,860,370);t(new Date().toLocaleDateString("ar-EG"),40,370,28,"left");
+  t(`العميل: ${o.name}`,860,420);t(`الموبايل: ${o.phone}`,860,465);t(`العنوان: ${o.address}`,860,510);
+  box(540,60,"#eef1f5");t("الصنف",840,580,26,"right",NAVY,"bold");t("السعر",60,580,26,"left",NAVY,"bold");
+  let y=600;
+  o.items.forEach(v=>{const [name,size,color,price]=v.split(" | ");t(name,840,y+40,30,"right","#111","bold",580);t(`مقاس: ${size} - لون: ${color}`,840,y+73,23,"right","#666","",580);t(price,60,y+55,28,"left");box(y+88,2,"#e3e3e3");y+=90});
+  t(`المنتجات: ${o.total} جنيه`,860,y+50);t(`الشحن: ${fee} جنيه`,860,y+92);
+  box(y+115,70,NAVY);t("الإجمالي",840,y+162,34,"right","#fff","bold");t(`${+o.total+fee} جنيه`,60,y+162,34,"left","#fff","bold");
+  t("شكراً لتعاملك مع M&M Store",450,y+228,28,"center",NAVY,"bold");
+  const blob=await new Promise(r=>c.toBlob(r,"image/png"));
+  const file=new File([blob],`MM-invoice-${id.slice(0,6)}.png`,{type:"image/png"}),url=URL.createObjectURL(blob);
+  const d=document.createElement("dialog");
+  d.innerHTML=`<img src="${url}" style="width:100%" alt="الفاتورة"><p dir="ltr">+${tel}</p><button class="main">مشاركة على واتساب</button> <a class="btn" download="${file.name}" href="${url}">تنزيل الصورة</a> <button>إغلاق</button>`;
+  const [send,close]=d.querySelectorAll("button");
+  send.onclick=()=>navigator.canShare&&navigator.canShare({files:[file]})?navigator.share({files:[file]}).catch(()=>{}):alert("نزّل الصورة وابعتها من واتساب");
+  close.onclick=()=>d.remove();
+  document.body.append(d);d.showModal();
+}
+async function sell(id){
+  const db=firebase.firestore();
+  await db.runTransaction(async tx=>{
+    const ref=orders.doc(id),o=(await tx.get(ref)).data();if(!o||o.sold)return;
+    const need={};
+    o.items.forEach(v=>{const pid=v.split(" | #")[1]||(items.find(p=>p.name===v.split(" | ")[0])||{}).id;if(!pid)throw new Error("منتج مش موجود");need[pid]=(need[pid]||0)+1});
+    const snaps=await Promise.all(Object.keys(need).map(pid=>tx.get(col.doc(pid))));
+    snaps.forEach(d=>{if(!d.exists)throw new Error("منتج اتمسح");const left=+d.data().qty-need[d.id];if(left<0)throw new Error("الكمية مش كفاية: "+d.data().name);tx.update(d.ref,{qty:String(left)})});
+    tx.update(ref,{sold:true});
+  });
+}
+$("orders").onclick=e=>{const sid=e.target.dataset.sell;if(sid){if(confirm("تأكيد البيع وخصم الكمية؟")){e.target.disabled=true;sell(sid).catch(x=>{e.target.disabled=false;alert("البيع متسجلش: "+x.message)})}return}if(e.target.dataset.bill){bill(e.target.dataset.bill).catch(()=>$("msg").textContent="الفاتورة فشلت، جرّب تاني");return}const id=e.target.dataset.done;if(id&&confirm("تمسح الأوردر؟"))orders.doc(id).delete()};
 $("x").onclick=()=>$("dlg").close();
 const route=()=>{const a=location.hash==="#admin";$("admin").hidden=!a;$("shop").hidden=a};
 onhashchange=route;route();
